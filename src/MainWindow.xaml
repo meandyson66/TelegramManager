@@ -1,0 +1,19 @@
+<Window x:Class="TelegramManager.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="TelegramManager" Icon="/TelegramManager;component/Assets/TelegramManager.ico" Width="990" Height="640" MinWidth="830" MinHeight="440" WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI" Background="#F1F6FC" Foreground="#193452">
+<Window.Resources><Style TargetType="Button"><Setter Property="Margin" Value="3"/><Setter Property="Padding" Value="11,6"/><Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#B8CEE2"/><Setter Property="Cursor" Value="Hand"/></Style></Window.Resources>
+<DockPanel Margin="24">
+<StackPanel DockPanel.Dock="Top"><TextBlock Text="TelegramManager" FontSize="28" FontWeight="Bold"/>
+<Border Background="#196BA7" CornerRadius="10" Padding="20,12" Margin="0,14" TextElement.Foreground="White"><UniformGrid Columns="3">
+<StackPanel><TextBlock Text="客户端分组"/><TextBlock Text="{Binding Count}" FontSize="25"/></StackPanel>
+<StackPanel><TextBlock Text="运行实例"/><TextBlock Text="{Binding Running}" FontSize="25"/></StackPanel>
+<StackPanel><TextBlock Text="理论容量 · 每组按 3 个估算"/><TextBlock Text="{Binding Capacity}" FontSize="25"/></StackPanel></UniformGrid></Border>
+<DockPanel><Button DockPanel.Dock="Right" Content="选择 Telegram.exe" Click="SelectClient"/><TextBlock Text="{Binding Client}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></DockPanel>
+<DockPanel Margin="0,10"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Click="StartAll" Content="全部启动"/><Button Click="CloseAll" Content="全部关闭"/></StackPanel><TextBlock Text="客户端分组" VerticalAlignment="Center" FontSize="19" FontWeight="Bold"/></DockPanel></StackPanel>
+<DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0"><Button DockPanel.Dock="Right" Content="＋ 新增分组" Click="AddGroup"/><TextBlock Text="{Binding Message}" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
+<ListBox ItemsSource="{Binding Groups}" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListBox.ItemTemplate><DataTemplate>
+<Grid Margin="6,8"><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="128"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<Grid Width="32" Height="32"><Ellipse Fill="#229ED9"/><Path Fill="White" Data="M 5,15 L 27,6 L 23,26 L 16,20 L 13,23 L 13,18 L 23,10 L 11,17 Z"/></Grid>
+<StackPanel Grid.Column="1"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Note}" Foreground="#587189" TextTrimming="CharacterEllipsis"/></StackPanel>
+<TextBlock Grid.Column="2" Text="{Binding Status}" VerticalAlignment="Center"/>
+<StackPanel Grid.Column="3" Orientation="Horizontal"><Button Content="启动" Click="StartOne"/><Button Content="打开窗口" Click="OpenOne"/><Button Content="关闭" Click="CloseOne"/><Button Content="更多" Click="More"/></StackPanel></Grid></DataTemplate></ListBox.ItemTemplate></ListBox>
+</DockPanel></Window>
+

@@ -1,0 +1,12 @@
+.sdk/
+**/bin/
+**/obj/
+.nuget/
+artifacts/
+
+
+.dotnet/
+.inno/
+dist/
+docs/P1-test-log.txt
+P1_COMPLETION_REPORT.md
