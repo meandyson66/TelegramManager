@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -6,8 +7,113 @@ namespace TelegramManager;
 public partial class MainWindow : Window {
     readonly MainViewModel vm;
     readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromSeconds(2)};
+    readonly ClientCatalog clients;
     bool busy;
-    public MainWindow(Manager service){InitializeComponent();DataContext=vm=new(service);timer.Tick+=(_,_)=>{if(!busy)vm.Refresh();};timer.Start();Closed+=(_,_)=>timer.Stop();}
+    bool clientReady;
+    public MainWindow(Manager service)
+    {
+        InitializeComponent();
+        DataContext = vm = new(service);
+        clients = new(service);
+        timer.Tick += (_, _) => { if (!busy) vm.Refresh(); };
+        timer.Start();
+        Loaded += async (_, _) => await Run(DetectClient);
+        Closing += (_, e) => { if (busy) e.Cancel = true; };
+        Closed += (_, _) => timer.Stop();
+    }
+
+    async Task DetectClient()
+    {
+        vm.ClientStatus("正在检测官方 Telegram 客户端…");
+        try
+        {
+            var path = await Task.Run(clients.Detect);
+            if (path != null && path != vm.Service.Config.Client)
+                vm.Service.BindClient(path);
+            ShowClient(path);
+        }
+        catch
+        {
+            ShowClient(null);
+            throw;
+        }
+    }
+
+    void ShowClient(string? path)
+    {
+        clientReady = path != null;
+        DownloadButton.Visibility = clientReady ? Visibility.Collapsed : Visibility.Visible;
+        vm.ClientStatus(path == null ? "未找到官方 Telegram 客户端" :
+            "已识别官方 Telegram Desktop " + ClientCatalog.GetVersion(path).ToString(3));
+    }
+
+    void Advanced(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = (Button)sender };
+        var currentPath = new MenuItem { Header = clientReady ? vm.Service.Config.Client : "尚未绑定客户端", IsEnabled = false };
+        var select = new MenuItem { Header = "手动选择官方 Telegram.exe" };
+        select.Click += SelectClient;
+        var detect = new MenuItem { Header = "重新检测客户端" };
+        detect.Click += async (_, _) => await Run(DetectClient);
+        var update = new MenuItem { Header = "检查并更新官方客户端", IsEnabled = clientReady };
+        update.Click += DownloadClient;
+        foreach (var item in new[] { currentPath, select, detect, update }) menu.Items.Add(item);
+        menu.IsOpen = true;
+    }
+
+    async void DownloadClient(object sender, RoutedEventArgs e) => await Run(async () =>
+    {
+        string? staged = null;
+        bool committed = false;
+        ClientProgress.Visibility = Visibility.Visible;
+        ClientProgress.IsIndeterminate = true;
+        vm.Report("正在从 Telegram 官方渠道下载并验证客户端…");
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            var progress = new Progress<double?>(value =>
+            {
+                ClientProgress.IsIndeterminate = value == null;
+                ClientProgress.Value = value ?? 0;
+            });
+            staged = await clients.StageAsync(progress, timeout.Token);
+            var current = vm.Service.Config.Client;
+            var version = ClientCatalog.GetVersion(staged);
+            if (clientReady && File.Exists(current) && ClientCatalog.GetVersion(current) >= version)
+            {
+                vm.Report("当前客户端已是最新版本");
+                return;
+            }
+
+            var running = await Task.Run(vm.Service.RunningGroups);
+            ClientProgress.Visibility = Visibility.Collapsed;
+            if (running.Length > 0)
+            {
+                if (MessageBox.Show(this,
+                    $"需安全关闭 {running.Length} 个运行中的账号实例，然后切换到官方客户端 {version.ToString(3)}。是否继续？",
+                    "更新 Telegram", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    vm.Report("已取消更新");
+                    return;
+                }
+                foreach (var group in running) await vm.Service.Close(group);
+            }
+            if (vm.Service.RunningGroups().Length != 0) throw new IOException("仍有实例运行，请退出后重试");
+            vm.Service.BindClient(staged, managed: true);
+            committed = true;
+            ShowClient(staged);
+            vm.Report("官方客户端已就绪");
+        }
+        catch (Exception ex)
+        {
+            vm.Report("操作未完成，已保留原配置。可重试，或在高级设置中手动导入。 " + ex.Message);
+        }
+        finally
+        {
+            ClientProgress.Visibility = Visibility.Collapsed;
+            if (!committed && staged != null) clients.Discard(staged);
+        }
+    });
     async Task Run(Func<Task> action){
         if(busy)return;busy=true;IsEnabled=false;
         try{await action();}catch(Exception ex){vm.Report(ex.Message);}
@@ -18,14 +124,22 @@ public partial class MainWindow : Window {
         var dialog=new OpenFileDialog{Filter="Telegram Desktop|Telegram.exe"};
         if(dialog.ShowDialog(this)!=true)return;
         await Run(async()=>{await Task.Run(()=>Manager.VerifyClient(dialog.FileName));
-            var old=vm.Service.Config.Client;vm.Service.Config.Client=dialog.FileName;
-            try{vm.Service.Save();}catch{vm.Service.Config.Client=old;throw;}vm.Report("已保存客户端路径");});
+            vm.Service.BindClient(dialog.FileName);
+            ShowClient(dialog.FileName);
+            vm.Report("已保存客户端路径");});
     }
     async void StartOne(object sender,RoutedEventArgs e)=>await Batch(new[]{Row(sender)},true);
     async void CloseOne(object sender,RoutedEventArgs e)=>await Batch(new[]{Row(sender)},false);
     async void StartAll(object sender,RoutedEventArgs e)=>await Batch(vm.Groups.ToArray(),true);
     async void CloseAll(object sender,RoutedEventArgs e)=>await Batch(vm.Groups.ToArray(),false);
     async Task Batch(Group[] groups,bool launch)=>await Run(async()=>{
+        if (launch && (!clientReady || !File.Exists(vm.Service.Config.Client)))
+            await DetectClient();
+        if (launch && !clientReady)
+        {
+            vm.Report("请点击一键下载 Telegram");
+            return;
+        }
         List<string> errors=new();foreach(var g in groups){try{if(launch)await Task.Run(()=>vm.Service.Launch(g));else await vm.Service.Close(g);}catch(Exception ex){errors.Add(g.Name+"："+ex.Message);}}
         vm.Report(errors.Count==0?"操作已处理，请查看实时状态":string.Join(" / ",errors));
     });

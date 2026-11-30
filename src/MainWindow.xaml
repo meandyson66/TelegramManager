@@ -3,12 +3,16 @@
 <DockPanel Margin="24">
 <StackPanel DockPanel.Dock="Top"><TextBlock Text="TelegramManager" FontSize="28" FontWeight="Bold"/>
 <Border Background="#196BA7" CornerRadius="10" Padding="20,12" Margin="0,14" TextElement.Foreground="White"><UniformGrid Columns="3">
-<StackPanel><TextBlock Text="客户端分组"/><TextBlock Text="{Binding Count}" FontSize="25"/></StackPanel>
+<StackPanel><TextBlock Text="账号数量"/><TextBlock Text="{Binding Count}" FontSize="25"/></StackPanel>
 <StackPanel><TextBlock Text="运行实例"/><TextBlock Text="{Binding Running}" FontSize="25"/></StackPanel>
 <StackPanel><TextBlock Text="理论容量 · 每组按 3 个估算"/><TextBlock Text="{Binding Capacity}" FontSize="25"/></StackPanel></UniformGrid></Border>
-<DockPanel><Button DockPanel.Dock="Right" Content="选择 Telegram.exe" Click="SelectClient"/><TextBlock Text="{Binding Client}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></DockPanel>
+<DockPanel><StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+<Button x:Name="DownloadButton" Content="一键下载 Telegram" Click="DownloadClient" Visibility="Collapsed"/>
+<Button Content="高级设置" Click="Advanced"/>
+</StackPanel><TextBlock Text="{Binding Client}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></DockPanel>
+<ProgressBar x:Name="ClientProgress" Height="6" Margin="0,4" Visibility="Collapsed"/>
 <DockPanel Margin="0,10"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Click="StartAll" Content="全部启动"/><Button Click="CloseAll" Content="全部关闭"/></StackPanel><TextBlock Text="客户端分组" VerticalAlignment="Center" FontSize="19" FontWeight="Bold"/></DockPanel></StackPanel>
-<DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0"><Button DockPanel.Dock="Right" Content="＋ 新增分组" Click="AddGroup"/><TextBlock Text="{Binding Message}" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
+<DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0"><Button DockPanel.Dock="Right" Content="＋ 添加账号" Click="AddGroup"/><TextBlock Text="{Binding Message}" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
 <ListBox ItemsSource="{Binding Groups}" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListBox.ItemTemplate><DataTemplate>
 <Grid Margin="6,8"><Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="128"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <Grid Width="32" Height="32"><Ellipse Fill="#229ED9"/><Path Fill="White" Data="M 5,15 L 27,6 L 23,26 L 16,20 L 13,23 L 13,18 L 23,10 L 11,17 Z"/></Grid>

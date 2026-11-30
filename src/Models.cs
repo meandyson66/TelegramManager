@@ -14,5 +14,7 @@ public class Group : INotifyPropertyChanged {
 }
 public class Settings {
     public string Client {get;set;} = "";
+    public string ManagedClient {get;set;} = "";
+    public string PreviousManagedClient {get;set;} = "";
     public List<Group> Groups {get;set;} = new();
 }

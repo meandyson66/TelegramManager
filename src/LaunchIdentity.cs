@@ -21,7 +21,12 @@ internal static class LaunchIdentity {
             if(argv==IntPtr.Zero)return false;
             try{
                 string? Arg(int i)=>Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv,i*IntPtr.Size));
-                return count==4 && Arg(1)=="-many" && Arg(2)=="-workdir" && string.Equals(Arg(3),directory,StringComparison.OrdinalIgnoreCase);
+                int workdirIndex;
+                if (count == 4) workdirIndex = 2;
+                else if (count == 5 && Arg(2) == "-noupdate") workdirIndex = 3;
+                else return false;
+                return Arg(1) == "-many" && Arg(workdirIndex) == "-workdir"
+                    && string.Equals(Arg(workdirIndex + 1), directory, StringComparison.OrdinalIgnoreCase);
             }finally{LocalFree(argv);}
         }finally{Marshal.FreeHGlobal(buffer);}
     }

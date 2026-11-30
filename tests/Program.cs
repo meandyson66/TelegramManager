@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -19,10 +22,106 @@ class Program {
         var app=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
         app.Startup+=async (_,_)=>{
             int code=0;
-            try{await Test(args[0],args[1]);}catch(Exception ex){Console.Error.WriteLine(ex);code=1;}
+            try
+            {
+                if (args is ["--live"]) await TestLiveDownload();
+                else
+                {
+                    await Test(args[0], args[1]);
+                    if (args.Length > 2) await TestClient(args[2]);
+                }
+            }catch(Exception ex){Console.Error.WriteLine(ex);code=1;}
             app.Shutdown(code);
         };
         Environment.ExitCode=app.Run();
+    }
+    sealed class ArchiveHandler(string archive, bool allowed = true) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri!.Host == "telegram.org")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Found)
+                {
+                    Headers = { Location = new Uri(allowed ? "https://td.telegram.org/test.zip" : "https://example.org/test.zip") }
+                });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(File.OpenRead(archive))
+            });
+        }
+    }
+
+    sealed class DownloadProgress : IProgress<double?>
+    {
+        public bool Completed { get; private set; }
+        public void Report(double? value) => Completed |= value == 100;
+    }
+
+    static async Task TestLiveDownload()
+    {
+        using var manager = new Manager(Path.Combine(Path.GetTempPath(), "TelegramManager-Live-" + Guid.NewGuid().ToString("N")));
+        var catalog = new ClientCatalog(manager);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var path = await catalog.StageAsync(new DownloadProgress(), timeout.Token);
+        manager.BindClient(path, managed: true);
+        Check(catalog.Detect() == path, "live HTTPS download, signature validation and automatic binding");
+        Console.WriteLine("Official version " + ClientCatalog.GetVersion(path));
+    }
+
+    static async Task TestClient(string archive)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "TelegramManager-Client-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var corrupt = Path.Combine(root, "corrupt.zip");
+        using (var zip = ZipFile.Open(corrupt, ZipArchiveMode.Create))
+        using (var output = new StreamWriter(zip.CreateEntry("Telegram/Telegram.exe").Open()))
+            output.Write("not a signed executable");
+
+        using var manager = new Manager(root);
+        var catalog = new ClientCatalog(manager);
+        var group = new Group { Name = "现有账号" };
+        manager.Config.Groups.Add(group);
+        Directory.CreateDirectory(manager.DirectoryFor(group));
+        var marker = Path.Combine(manager.DirectoryFor(group), "test-marker");
+        File.WriteAllText(marker, "preserve");
+        var progress = new DownloadProgress();
+        var first = await catalog.StageAsync(progress, CancellationToken.None, new ArchiveHandler(archive));
+        Check(progress.Completed && File.Exists(first), "official archive redirect, progress, extraction, signatures");
+        manager.BindClient(first, managed: true);
+        Check(catalog.Detect() == first, "saved client recognized");
+        manager.Config.Client = Path.Combine(root, "missing", "Telegram.exe");
+        Check(catalog.Detect() == first, "managed binding recovers a missing saved path");
+        manager.BindClient(first);
+
+        try
+        {
+            await catalog.StageAsync(progress, CancellationToken.None, new ArchiveHandler(archive, allowed: false));
+            throw new Exception("untrusted redirect was accepted");
+        }
+        catch (IOException) { Check(manager.Config.Client == first, "non-Telegram redirect rejected"); }
+
+        try
+        {
+            await catalog.StageAsync(progress, CancellationToken.None, new ArchiveHandler(corrupt));
+            throw new Exception("unsigned client was accepted");
+        }
+        catch (InvalidDataException)
+        {
+            Check(manager.Config.Client == first && File.Exists(marker), "unsigned client rejected without changing configuration or data");
+        }
+
+        var next = await catalog.StageAsync(progress, CancellationToken.None, new ArchiveHandler(archive));
+        Directory.CreateDirectory(Path.Combine(root, "settings.json.tmp"));
+        try { manager.BindClient(next, managed: true); throw new Exception("configuration save unexpectedly succeeded"); }
+        catch (UnauthorizedAccessException)
+        {
+            Check(manager.Config.Client == first && manager.Config.ManagedClient == first, "failed commit restores previous binding");
+        }
+        Directory.Delete(Path.Combine(root, "settings.json.tmp"));
+        manager.BindClient(next, managed: true);
+        Check(File.ReadAllText(marker) == "preserve", "client switch preserves existing account directory");
+        File.Delete(next);
+        Check(catalog.Detect() == first, "previous managed release recovers missing active executable");
     }
     static async Task Test(string exe,string screenshot){
         string root=Path.Combine(Path.GetTempPath(),"TelegramManager-P1-"+Guid.NewGuid().ToString("N"));

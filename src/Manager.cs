@@ -25,19 +25,55 @@ public sealed class Manager : IDisposable {
         File.WriteAllText(temp,JsonSerializer.Serialize(Config,new JsonSerializerOptions{WriteIndented=true}));
         File.Move(temp,ConfigFile,true);
     }
+    public void BindClient(string path, bool managed = false)
+    {
+        var previous = (Config.Client, Config.ManagedClient, Config.PreviousManagedClient);
+        Config.Client = path;
+        if (managed)
+        {
+            Config.PreviousManagedClient = Config.ManagedClient;
+            Config.ManagedClient = path;
+        }
+        try { Save(); }
+        catch { (Config.Client, Config.ManagedClient, Config.PreviousManagedClient) = previous; throw; }
+    }
+
+    public Group[] RunningGroups()
+    {
+        var running = new List<Group>();
+        foreach (var group in Config.Groups)
+        {
+            using var process = Find(group);
+            if (process != null) running.Add(group);
+        }
+        return running.ToArray();
+    }
+
     public string DirectoryFor(Group g)=>Path.Combine(Root,"profiles",g.Id.ToString("N"));
     public static void VerifyClient(string path){
         if(!File.Exists(path)||!string.Equals(Path.GetFileName(path),"Telegram.exe",StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("请选择官方 Telegram.exe");
+        VerifySignature(path, microsoft: false);
+    }
+
+    internal static void VerifySignature(string path, bool microsoft)
+    {
         var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe")){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
         info.Environment["TM_VERIFY_FILE"]=Path.GetFullPath(path);
+        info.Environment["TM_VERIFY_PUBLISHER"] = microsoft ? "Microsoft Corporation" : "";
         info.Environment["PSModulePath"]=Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","Modules");
-        const string check = "$ProgressPreference='SilentlyContinue'; $s=Get-AuthenticodeSignature -LiteralPath $env:TM_VERIFY_FILE; $publisher=$s.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false); Write-Output ($s.Status.ToString() + ' ' + $publisher); if($s.Status -eq 'Valid' -and $publisher -in @('Telegram FZ-LLC','Telegram Messenger Inc.')){exit 0}; exit 1";
+        const string check = "$ProgressPreference='SilentlyContinue'; $s=Get-AuthenticodeSignature -LiteralPath $env:TM_VERIFY_FILE; if($null -eq $s.SignerCertificate){exit 1}; $publisher=$s.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false); Write-Output ($s.Status.ToString() + ' ' + $publisher); if($s.Status -eq 'Valid' -and ((!$env:TM_VERIFY_PUBLISHER -and $publisher -in @('Telegram FZ-LLC','Telegram Messenger Inc.')) -or ($env:TM_VERIFY_PUBLISHER -and $publisher -eq $env:TM_VERIFY_PUBLISHER))){exit 0}; exit 1";
         foreach(var arg in new[]{"-NoProfile","-NonInteractive","-EncodedCommand",Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(check))})
             info.ArgumentList.Add(arg);
         using var verifier=Process.Start(info)!;
-        if(!verifier.WaitForExit(30000)||verifier.ExitCode!=0) throw new InvalidDataException("官方客户端签名未通过验证 " + (verifier.HasExited ? verifier.StandardOutput.ReadToEnd() : "超时"));
+        if (!verifier.WaitForExit(15000))
+        {
+            try { verifier.Kill(); } catch (InvalidOperationException) { }
+            throw new InvalidDataException("官方客户端签名验证超时");
+        }
+        if (verifier.ExitCode != 0)
+            throw new InvalidDataException("官方客户端签名未通过验证 " + verifier.StandardOutput.ReadToEnd().Trim());
     }
     public Process? Find(Group g){
         var id=g.Instance;
@@ -55,7 +91,7 @@ public sealed class Manager : IDisposable {
     public void Launch(Group g){
         using var existing=Find(g);
         if(existing!=null)return;
-        if(string.IsNullOrWhiteSpace(Config.Client))throw new IOException("请先选择官方 Telegram.exe");
+        if(string.IsNullOrWhiteSpace(Config.Client))throw new IOException("未找到官方客户端，请先一键下载 Telegram");
         using var clientLock=File.Open(Config.Client,FileMode.Open,FileAccess.Read,FileShare.Read);
         VerifyClient(Config.Client);
         var dir=DirectoryFor(g);
@@ -63,7 +99,7 @@ public sealed class Manager : IDisposable {
         foreach(var path in new[]{Root,Path.GetDirectoryName(dir)!,dir})
             if(File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))throw new IOException("数据目录不能是重解析点");
         var info=new ProcessStartInfo(Config.Client){UseShellExecute=false,WorkingDirectory=dir};
-        foreach(var arg in new[]{"-many","-workdir",dir})info.ArgumentList.Add(arg);
+        foreach(var arg in new[]{"-many","-noupdate","-workdir",dir})info.ArgumentList.Add(arg);
         using var p=Process.Start(info)??throw new IOException("进程未启动");
         g.Instance=new(p.Id,p.StartTime.ToUniversalTime().Ticks,Path.GetFullPath(Config.Client));
         Save();

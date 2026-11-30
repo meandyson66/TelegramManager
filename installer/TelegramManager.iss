@@ -1,8 +1,8 @@
-﻿[Setup]
+[Setup]
 AppId=TelegramManager.Desktop
 AppName=TelegramManager
-AppVersion=1.0.0
-AppVerName=TelegramManager 1.0.0
+AppVersion=1.1.0
+AppVerName=TelegramManager 1.1.0
 DefaultDirName={localappdata}\Programs\TelegramManager
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -12,7 +12,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 WizardStyle=modern
 OutputDir=..\dist\installer
-OutputBaseFilename=TelegramManager-Setup-1.0.0-x64
+OutputBaseFilename=TelegramManager-Setup-1.1.0-x64
 SetupIconFile=..\src\Assets\TelegramManager.ico
 UninstallDisplayIcon={app}\TelegramManager.exe
 Compression=lzma2/fast
@@ -24,10 +24,10 @@ RestartApplications=no
 Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
+Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: checkedonce
 
 [Files]
-Source: "..\dist\icon-update\TelegramManager.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\publish\TelegramManager.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\TelegramManager"; Filename: "{app}\TelegramManager.exe"

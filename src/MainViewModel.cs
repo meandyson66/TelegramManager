@@ -7,7 +7,8 @@ public sealed class MainViewModel : INotifyPropertyChanged {
     public int Count=>Groups.Count;
     public long Capacity=>3L*Count;
     public int Running {get;private set;}
-    public string Client=>string.IsNullOrEmpty(Service.Config.Client)?"尚未选择官方客户端":Service.Config.Client;
+    public string Client {get;private set;} = "正在检测官方 Telegram 客户端…";
+    public void ClientStatus(string status){Client=status;Changed();}
     public string Message {get;private set;}="就绪";
     public MainViewModel(Manager service){Service=service;Groups=new(service.Config.Groups);Refresh();}
     public void Report(string message){Message=message;Changed();}
